@@ -99,8 +99,9 @@ in Settings with a line number. Smaller mistakes are narrower still: an unknown
 widget or property skips that one node and renders everything around it.
 
 Worked examples live in [`assets/examples/`](assets/examples/) — a photo-led
-wedding screen, a quiet guest-room panel, an artwork-forward music screen, and a
-Halloween screen built around a looping video playlist.
+wedding screen, a quiet guest-room panel, an artwork-forward music screen, a
+Halloween screen built around a looping video playlist, and a New Year's Eve
+countdown.
 
 ### The shape of a document
 
@@ -139,6 +140,7 @@ built-in arrangement, which is the cheapest useful edit there is.
 | `spacer` | Eats the leftover space. Usually `flex=1`. |
 | `clock` | `format` (strftime, default `%H:%M:%S`) |
 | `date` | `format` (default `%A, %B %-d`) |
+| `countdown` | The moment to count to as the first argument, `"2027-01-01 00:00"` (a date alone means midnight); `heading`, `done` (what to show once it arrives, default `"0"`). See [Countdowns](#countdowns). |
 | `now-playing` | `heading`, `cover-size` (220), `show-artist` |
 | `up-next` | `heading`, `count` (5) |
 | `now-playing-strip` | A compact track line — small cover, title, artist and the next track. `direction="row"` (default) or `"column"`, `cover-size` (64), `show-next` (`#true`), `next-label` (`"Up next"`). Made for a strip above or below a `video`, or under the Wi-Fi code. |
@@ -172,12 +174,48 @@ is the average number of seconds between them (30), and each gap is random,
 from half to one and a half times that; `opacity` (0.3) and `color` set how
 they look. Each screen picks its own moments.
 
+`fireworks` sends rockets up behind everything else, to burst across the
+background. On its own it never stops; with `at` it waits, then goes off as a
+show:
+
+```kdl
+theme {
+    fireworks "#ffd76a" "#ffffff" at="2027-01-01 00:00" lasts=600
+}
+```
+
+The first shells burst on the stroke of `at`, rockets come thick for twenty
+seconds, and the show goes on for `lasts` seconds (300). `every` is the average
+number of seconds between rockets (2), `opacity` (1) dims them behind text, and
+any colours given as arguments replace the built-in mix. An opaque `video` or
+image hides them. To rehearse, set `at` to a minute from now and save: the file
+reloads on its own.
+
 ### Showing things conditionally
 
 Any node takes `when=`, and renders only in that state: `playing`, `idle`,
 `connected`, `disconnected`, `wifi-configured`, `wifi-unconfigured`, or
 `always`. One document can therefore be a photo frame while the music is off
 and a player while it is on.
+
+### Countdowns
+
+```kdl
+countdown "2027-01-01 00:00" heading="2027 begins in" done="Happy\nNew Year!" font-size=160 mono=#true
+```
+
+A `countdown` shows only the units still in play — `1d 05:03:09`, `5:03:09`,
+`3:09`, then bare seconds through the last minute — and swaps itself for `done`
+on the stroke. `font-size` and the other text properties style the digits and
+`done`; `mono=#true` keeps the digits from shifting as they change. Break a long
+`done` where you want it with `\n`, as here.
+
+The time is each device's own local time, so screens agree as closely as their
+system clocks do: leave network time on.
+
+A countdown keeps the screen from blanking for its last six hours and ten
+minutes after, even with no music playing, and timed `fireworks` do while they
+go off.
 
 ### Images
 

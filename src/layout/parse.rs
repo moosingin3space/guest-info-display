@@ -16,8 +16,9 @@ use kdl::{KdlDocument, KdlEntry, KdlNode, KdlValue};
 use miette::SourceSpan;
 
 use super::schema::{
-    Align, Background, Container, Direction, Fit, Ghosts, GradientDirection, GradientStop, Node,
-    Padding, Rgba, Sizing, Style, TextAlign, Theme, Typography, Video, Weight, When, Widget,
+    Align, Background, Container, Direction, Fireworks, Fit, Ghosts, GradientDirection,
+    GradientStop, Node, Padding, Rgba, Sizing, Style, TextAlign, Theme, Typography, Video, Weight,
+    When, Widget,
 };
 use super::{Diagnostic, Severity, line_col};
 
@@ -43,6 +44,7 @@ const WIDGET_NAMES: &[&str] = &[
     "spacer",
     "clock",
     "date",
+    "countdown",
     "now-playing",
     "up-next",
     "now-playing-strip",
@@ -572,6 +574,32 @@ impl<'a> Parser<'a> {
                     .opt_string(&mut entries, "format")
                     .unwrap_or_else(|| "%A, %B %-d".to_string()),
             },
+            "countdown" => {
+                let Some(entry) = entries.arg(0) else {
+                    self.error(
+                        node.span(),
+                        "`countdown` needs a moment to count to, e.g. \"2027-01-01 00:00\"",
+                    );
+                    return None;
+                };
+                let raw = self.string(entry, "countdown")?;
+                let Some(target) = super::countdown::parse_target(&raw) else {
+                    self.error(
+                        entry.span(),
+                        format!(
+                            "`countdown`: `{raw}` is not a date and time like \"2027-01-01 00:00\""
+                        ),
+                    );
+                    return None;
+                };
+                Widget::Countdown {
+                    target,
+                    heading: self.opt_string(&mut entries, "heading"),
+                    done: self
+                        .opt_string(&mut entries, "done")
+                        .unwrap_or_else(|| "0".to_string()),
+                }
+            }
             "now-playing" => Widget::NowPlaying {
                 heading: self
                     .opt_string(&mut entries, "heading")
@@ -832,6 +860,7 @@ impl<'a> Parser<'a> {
                         }
                     }
                 }
+                "fireworks" => theme.fireworks = self.fireworks(&mut entries),
                 "ghosts" => theme.ghosts = Some(self.ghosts(&mut entries)),
                 other => {
                     // A theme from a newer build should degrade, not blank the
@@ -845,6 +874,66 @@ impl<'a> Parser<'a> {
         }
 
         theme
+    }
+
+    /// `None` only for an unreadable `at`: a show that was meant to wait must
+    /// not go off all evening instead.
+    fn fireworks(&mut self, entries: &mut Entries<'_>) -> Option<Fireworks> {
+        let mut fireworks = Fireworks::default();
+        for entry in entries.args.clone() {
+            fireworks.colors.extend(self.color(entry, "fireworks"));
+        }
+        if let Some(entry) = entries.take("at") {
+            let raw = self.string(entry, "at")?;
+            fireworks.at = super::countdown::parse_target(&raw);
+            if fireworks.at.is_none() {
+                self.warn(
+                    entry.span(),
+                    format!(
+                        "`at`: `{raw}` is not a date and time like \"2027-01-01 00:00\", so no fireworks"
+                    ),
+                );
+                return None;
+            }
+        }
+        if let Some(entry) = entries.take("lasts") {
+            match self.number(entry, "lasts") {
+                Some(_) if fireworks.at.is_none() => self.warn(
+                    entry.span(),
+                    "`lasts` needs an `at` to count from, ignoring",
+                ),
+                Some(lasts) if lasts >= 1. => fireworks.lasts = lasts.round() as u32,
+                Some(_) => self.warn(
+                    entry.span(),
+                    "`lasts` is in seconds and has to be at least 1, ignoring",
+                ),
+                None => {}
+            }
+        }
+        if let Some(entry) = entries.take("every") {
+            match self.number(entry, "every") {
+                Some(every) if (0.3..=3600.).contains(&every) => fireworks.every = every,
+                Some(_) => self.warn(
+                    entry.span(),
+                    "`every` is in seconds and runs from 0.3 to 3600, ignoring",
+                ),
+                None => {}
+            }
+        }
+        if let Some(entry) = entries.take("opacity") {
+            match self.number(entry, "opacity") {
+                Some(opacity) if (0. ..=1.).contains(&opacity) => fireworks.opacity = opacity,
+                Some(_) => self.warn(entry.span(), "`opacity` runs from 0 to 1, ignoring"),
+                None => {}
+            }
+        }
+        for (name, entry) in entries.leftovers() {
+            self.warn(
+                entry.span(),
+                format!("unknown `fireworks` property `{name}`, ignoring"),
+            );
+        }
+        Some(fireworks)
     }
 
     fn ghosts(&mut self, entries: &mut Entries<'_>) -> Ghosts {
@@ -1114,6 +1203,42 @@ mod tests {
     }
 
     #[test]
+    fn fireworks_take_colors_and_a_moment() {
+        assert_eq!(ok("theme { }").theme.fireworks, None);
+        assert_eq!(
+            ok("theme { fireworks }").theme.fireworks,
+            Some(Fireworks::default())
+        );
+
+        let p = ok(
+            r##"theme { fireworks "#ffd76a" "#ffffff" at="2027-01-01" lasts=60 every=1 opacity=0.5 }"##,
+        );
+        assert!(p.diagnostics.is_empty(), "{:?}", p.diagnostics);
+        assert_eq!(
+            p.theme.fireworks,
+            Some(Fireworks {
+                colors: vec![Rgba::opaque(255, 215, 106), Rgba::opaque(255, 255, 255)],
+                at: super::super::countdown::parse_target("2027-01-01 00:00"),
+                lasts: 60,
+                every: 1.,
+                opacity: 0.5,
+            })
+        );
+    }
+
+    #[test]
+    fn fireworks_with_a_bad_moment_stay_off_rather_than_never_stop() {
+        let p = ok(r#"theme { fireworks at="midnight" }"#);
+        assert_eq!(p.theme.fireworks, None);
+        assert_eq!(p.diagnostics.len(), 1, "{:?}", p.diagnostics);
+
+        // Anything else out of range keeps its default.
+        let p = ok("theme { fireworks lasts=60 every=0 opacity=3 sound=#true }");
+        assert_eq!(p.theme.fireworks, Some(Fireworks::default()));
+        assert_eq!(p.diagnostics.len(), 4, "{:?}", p.diagnostics);
+    }
+
+    #[test]
     fn ghosts_are_off_unless_asked_for() {
         assert_eq!(ok("theme { }").theme.ghosts, None);
 
@@ -1187,6 +1312,44 @@ mod tests {
         assert_eq!(d.severity, Severity::Error);
         assert_eq!(d.line, 2, "diagnostic should point at the typo's line");
         assert!(d.message.contains("did you mean `clock`"), "{}", d.message);
+    }
+
+    #[test]
+    fn countdown_takes_a_moment_and_optional_words() {
+        let p = ok(r#"
+            root {
+                countdown "2027-01-01 00:00" heading="2027 in" done="Happy New Year!"
+                countdown "2027-01-01"
+            }
+        "#);
+        assert!(p.diagnostics.is_empty(), "{:?}", p.diagnostics);
+
+        let root = p.root.expect("root");
+        let kids = children_of(&root);
+        let Widget::Countdown {
+            target,
+            heading,
+            done,
+        } = &kids[0].widget
+        else {
+            panic!("expected a countdown, found {:?}", kids[0].widget);
+        };
+        assert_eq!(target.to_string(), "2027-01-01 00:00:00");
+        assert_eq!(heading.as_deref(), Some("2027 in"));
+        assert_eq!(done, "Happy New Year!");
+        assert!(matches!(
+            &kids[1].widget,
+            Widget::Countdown { target: t, heading: None, .. } if t == target
+        ));
+    }
+
+    #[test]
+    fn countdown_without_a_real_moment_is_skipped_with_an_error() {
+        let p = ok("root {\n  countdown\n  countdown \"midnight\"\n  date\n}");
+        let root = p.root.expect("root");
+        assert_eq!(children_of(&root).len(), 1);
+        let lines: Vec<_> = p.diagnostics.iter().map(|d| (d.severity, d.line)).collect();
+        assert_eq!(lines, [(Severity::Error, 2), (Severity::Error, 3)]);
     }
 
     #[test]
