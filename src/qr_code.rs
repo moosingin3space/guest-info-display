@@ -31,6 +31,11 @@ fn escape_field(s: &str) -> String {
     out
 }
 
+/// White modules left around a code, as the standard asks. Without them the
+/// code runs into a dark background and rounded corners clip its finder
+/// patterns, which matters most on a small code across a room.
+const QUIET_ZONE: f32 = 4.;
+
 /// Renders a Wi-Fi QR code that fills its parent element.
 /// The returned element should be placed inside a fixed-size container.
 /// Falls back to a text placeholder if QR generation fails.
@@ -54,7 +59,8 @@ pub fn qr_element(text: &str) -> Element {
         let n = qr.size() as f32;
         let w = ctx.size.width;
         let h = ctx.size.height;
-        let module_px = w.min(h) / n;
+        let module_px = w.min(h) / (n + 2. * QUIET_ZONE);
+        let (left, top) = ((w - n * module_px) / 2., (h - n * module_px) / 2.);
 
         // Anti-aliasing would leave hairline seams between adjacent modules.
         let mut paint = Paint::default();
@@ -70,8 +76,8 @@ pub fn qr_element(text: &str) -> Element {
                 if qr.get_module(col, row) {
                     ctx.canvas.draw_rect(
                         SkRect::from_xywh(
-                            col as f32 * module_px,
-                            row as f32 * module_px,
+                            left + col as f32 * module_px,
+                            top + row as f32 * module_px,
                             module_px,
                             module_px,
                         ),
