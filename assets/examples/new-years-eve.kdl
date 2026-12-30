@@ -1,0 +1,50 @@
+// A New Year's Eve screen: the countdown fills the middle of the panel, with
+// the music and the Wi-Fi code beneath it.
+//
+// Set both dates to the year you are counting down to. They are in this
+// device's local time; at that moment the countdown gives way to its `done`
+// text and the fireworks go off behind it.
+
+theme {
+    background {
+        gradient to="bottom" {
+            stop "#05060f" 0
+            stop "#141a3c" 60
+            stop "#4a3510" 100
+        }
+    }
+
+    // The show starts as the countdown ends, and lasts ten minutes.
+    fireworks at="2027-01-01 00:00" lasts=600
+
+    surface        "#ffd76a12"
+    surface-border "#ffd76a33"
+    placeholder    "#ffffff10"
+    text           "#fff6df"
+    muted-text     "#fff6df8c"
+}
+
+root {
+    row width="fill" padding="16 28" main-align="space-between" cross-align="center" {
+        date font-size=24
+        clock font-size=24 mono=#true
+    }
+
+    column width="fill" flex=1 main-align="center" cross-align="center" {
+        countdown "2027-01-01 00:00" heading="2027 begins in" done="Happy\nNew Year!" font-size=150 color="#ffd76a" mono=#true
+    }
+
+    row width="fill" padding="0 28 16 28" spacing=24 cross-align="end" {
+        card flex=1 padding="16 20" {
+            now-playing-strip width="fill" cover-size=72
+        }
+        card padding=16 {
+            wifi-qr heading="Wi-Fi" size=140
+        }
+    }
+
+    row width="fill" padding="0 28 12 28" main-align="space-between" cross-align="center" {
+        role-label
+        settings-button
+    }
+}

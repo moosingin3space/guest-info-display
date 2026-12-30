@@ -57,7 +57,7 @@ A modular Rust desktop application using [Freya](https://freyaui.dev/) (0.4.3, S
 - `src/persistence.rs`: SQLite-backed settings storage using `rusqlite` (bundled). Stores Wi-Fi credentials, role, audio device, paired peers and the iroh identity.
 - `src/qr_code.rs`: Wi-Fi QR code generation using `qrcodegen`, drawn with Skia calls in a Freya `canvas`.
 - `src/settings_dialog.rs`: The settings form, rendered inside a Freya `Popup`.
-- `src/inhibitor.rs`: XDG idle-inhibit portal, held while Spotify or any video is playing (one `Source` each).
+- `src/inhibitor.rs`: XDG idle-inhibit portal, held while Spotify or any video is playing, or the layout is counting down (one `Source` each).
 - `src/video/`: `video` layout nodes. `VideoView` (a Freya component per node) owns a GStreamer `playbin3` pipeline (`player.rs`) and paints its frames into a canvas (`paint.rs`); `playlist.rs` is the pure play-order logic.
 
 ### UI Structure

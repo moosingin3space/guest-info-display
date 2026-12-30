@@ -9,6 +9,8 @@
 //! `use_ui_zoom` scales the whole tree on larger panels, so neither this module
 //! nor the layout author ever thinks about scale factor.
 
+use chrono::NaiveDateTime;
+
 /// Straight RGBA, matching the `(u8, u8, u8, u8)` tuples the hard-coded UI
 /// used for its palette constants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,6 +172,13 @@ pub enum Widget {
     Date {
         format: String,
     },
+    /// Time left until a moment on this device's own clock.
+    Countdown {
+        target: NaiveDateTime,
+        heading: Option<String>,
+        /// Replaces the heading and the digits once the moment arrives.
+        done: String,
+    },
     NowPlaying {
         heading: String,
         cover_size: f32,
@@ -299,6 +308,35 @@ pub struct Theme {
     /// Ghosts drifting across the background, behind everything else. Off
     /// unless the theme asks for them.
     pub ghosts: Option<Ghosts>,
+    /// Fireworks behind everything else, off unless the theme asks for them.
+    pub fireworks: Option<Fireworks>,
+}
+
+/// `fireworks "#ffd76a" "#ffffff" at="2027-01-01 00:00" lasts=300 every=2 opacity=1`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fireworks {
+    /// Colors to pick from. Empty for the built-in mix.
+    pub colors: Vec<Rgba>,
+    /// When the show starts, on this device's own clock. `None` for fireworks
+    /// that never stop.
+    pub at: Option<NaiveDateTime>,
+    /// Seconds the show goes on for, once `at` arrives.
+    pub lasts: u32,
+    /// Average seconds between rockets.
+    pub every: f32,
+    pub opacity: f32,
+}
+
+impl Default for Fireworks {
+    fn default() -> Self {
+        Self {
+            colors: Vec::new(),
+            at: None,
+            lasts: 300,
+            every: 2.,
+            opacity: 1.,
+        }
+    }
 }
 
 /// `ghosts every=30 opacity=0.3 color="#f4f1ff"`.
@@ -345,6 +383,7 @@ impl Default for Theme {
             font_family: None,
             mono_font_family: Some("Adwaita Mono".to_string()),
             ghosts: None,
+            fireworks: None,
         }
     }
 }

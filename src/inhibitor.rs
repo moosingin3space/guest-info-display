@@ -1,5 +1,6 @@
 //! XDG idle-inhibit portal integration. Holds an inhibit lock while anything
-//! is playing — Spotify or any `video` node — so the screen does not blank.
+//! is playing — Spotify or any `video` node — or the layout is counting down
+//! to something, so the screen does not blank.
 //!
 //! The portal proxy is async and the request handle has no synchronous `close`,
 //! so we run a dedicated single-threaded tokio runtime in a background thread
@@ -21,12 +22,14 @@ use ashpd::desktop::Request;
 use ashpd::desktop::inhibit::{InhibitFlags, InhibitOptions, InhibitProxy};
 use async_channel::{Receiver, Sender, bounded};
 
-const INHIBIT_REASON: &str = "Media playing";
+const INHIBIT_REASON: &str = "Showing a party display";
 
 /// Something that can keep the screen awake.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Source {
     Spotify,
+    /// The layout's own countdown or timed fireworks.
+    Layout,
     /// One mounted `video` node, by [`VideoLease`] id.
     Video(u64),
 }

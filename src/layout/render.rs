@@ -14,7 +14,7 @@
 
 use std::path::PathBuf;
 
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Local, NaiveDateTime};
 use freya::prelude::*;
 
 use super::schema::{
@@ -52,7 +52,7 @@ pub fn render(
         theme: &doc.theme,
         now,
         settings_open,
-        disconnected: matches!(model.role, Role::Reflection) && !model.connected,
+        disconnected: disconnected(model),
     };
 
     let root = apply_box(
@@ -69,6 +69,12 @@ pub fn render(
     // First, so everything else paints over it.
     let root = match doc.theme.ghosts {
         Some(ghosts) => root.child(super::ghosts::GhostLayer { ghosts }),
+        None => root,
+    };
+    let root = match &doc.theme.fireworks {
+        Some(fireworks) => root.child(super::fireworks::FireworksLayer {
+            fireworks: fireworks.clone(),
+        }),
         None => root,
     };
 
@@ -95,7 +101,7 @@ pub fn render(
 /// included, since a gear inside a branch that is currently hidden is no use
 /// to the person standing in front of the screen.
 fn has_settings_button(n: &Node, ctx: &Ctx<'_>) -> bool {
-    if !visible(n.style.when, ctx) {
+    if !visible(n.style.when, ctx.model) {
         return false;
     }
     match &n.widget {
@@ -122,7 +128,7 @@ fn unwrap_container(n: &Node) -> (Direction, &[Node]) {
 /// One node. `None` means its `when` condition excluded it, along with its
 /// whole subtree.
 fn node(n: &Node, parent: Direction, ctx: &Ctx<'_>) -> Option<Element> {
-    if !visible(n.style.when, ctx) {
+    if !visible(n.style.when, ctx.model) {
         return None;
     }
 
@@ -131,6 +137,11 @@ fn node(n: &Node, parent: Direction, ctx: &Ctx<'_>) -> Option<Element> {
         Widget::Spacer => apply_box(rect(), &n.style, parent, BoxDefaults::default()).into(),
         Widget::Clock { format } => clock(format, &n.style, parent, ctx).into(),
         Widget::Date { format } => date(format, &n.style, parent, ctx).into(),
+        Widget::Countdown {
+            target,
+            heading,
+            done,
+        } => countdown(*target, heading.as_deref(), done, &n.style, parent, ctx).into(),
         Widget::NowPlaying {
             heading,
             cover_size,
@@ -183,14 +194,34 @@ fn node(n: &Node, parent: Direction, ctx: &Ctx<'_>) -> Option<Element> {
     Some(element)
 }
 
-fn visible(when: When, ctx: &Ctx<'_>) -> bool {
-    let m = ctx.model;
+/// Whether the layout itself is worth keeping the screen on for, music or
+/// not: a countdown on its last evening, or fireworks going off at a set time.
+pub fn keeps_awake(doc: &LayoutDoc, model: &Model, now: DateTime<Local>) -> bool {
+    fn counting(n: &Node, model: &Model, now: &DateTime<Local>) -> bool {
+        visible(n.style.when, model)
+            && match &n.widget {
+                Widget::Countdown { target, .. } => super::countdown::keeps_awake(*target, now),
+                Widget::Container(c) => c.children.iter().any(|n| counting(n, model, now)),
+                _ => false,
+            }
+    }
+    let show = doc.theme.fireworks.as_ref().is_some_and(|f| {
+        f.at.is_some() && super::fireworks::phase(f, &now) != super::fireworks::Phase::Quiet
+    });
+    show || counting(&doc.root, model, &now)
+}
+
+fn disconnected(model: &Model) -> bool {
+    matches!(model.role, Role::Reflection) && !model.connected
+}
+
+fn visible(when: When, m: &Model) -> bool {
     match when {
         When::Always => true,
         When::Playing => m.is_playing,
         When::Idle => !m.is_playing,
-        When::Connected => !ctx.disconnected,
-        When::Disconnected => ctx.disconnected,
+        When::Connected => !disconnected(m),
+        When::Disconnected => disconnected(m),
         When::WifiConfigured => m.wifi_creds.is_some(),
         When::WifiUnconfigured => m.wifi_creds.is_none(),
     }
@@ -236,6 +267,53 @@ fn clock(format: &str, style: &Style, _parent: Direction, ctx: &Ctx<'_>) -> Labe
 fn date(format: &str, style: &Style, _parent: Direction, ctx: &Ctx<'_>) -> Label {
     styled_label(style, ctx, 24.0, Weight::Normal, ctx.theme.text)
         .text(ctx.now.format(format).to_string())
+}
+
+/// A `countdown` node: the time left under its heading, then `done` alone.
+fn countdown(
+    target: NaiveDateTime,
+    heading: Option<&str>,
+    done: &str,
+    style: &Style,
+    parent: Direction,
+    ctx: &Ctx<'_>,
+) -> Rect {
+    // Each line is a label of its own, lined up by the box around them. Freya
+    // paints centred *text* off to one side of a label that shrinks to fit
+    // it, so `align` moves the labels rather than the text inside them.
+    let cross_align = match style.typography.align {
+        Some(SchemaAlign::Start) => Align::Start,
+        Some(SchemaAlign::End) => Align::End,
+        Some(SchemaAlign::Center) | None => Align::Center,
+    };
+    let outer = apply_box(
+        rect(),
+        style,
+        parent,
+        BoxDefaults {
+            spacing: Some(8.),
+            cross_align: Some(cross_align),
+            ..BoxDefaults::default()
+        },
+    );
+    let mut line_style = style.clone();
+    line_style.typography.align = None;
+    let line = |text: &str| {
+        styled_label(&line_style, ctx, 72.0, Weight::Bold, ctx.theme.text).text(text.to_string())
+    };
+
+    let Some(left) = super::countdown::remaining(target, &ctx.now) else {
+        return outer.children(done.lines().map(|text| line(text).into()));
+    };
+    outer
+        .maybe_child(heading.map(|heading| {
+            label()
+                .color(rgba(ctx.theme.muted_text))
+                .font_size(24.)
+                .font_weight(FontWeight::SEMI_BOLD)
+                .text(heading.to_string())
+        }))
+        .child(line(&super::countdown::describe(left)).max_lines(1))
 }
 
 fn now_playing(

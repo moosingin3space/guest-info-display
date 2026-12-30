@@ -679,12 +679,24 @@ fn app() -> impl IntoElement {
             }
         });
 
-        // Clock: updates the displayed time every second.
+        // Clock: updates the displayed time as each second begins, rather
+        // than one second after the last update, which would drift until it
+        // skipped one. Screens side by side also tick, and reach midnight,
+        // together.
         spawn(async move {
             let mut now = now;
+            let mut awake = false;
             loop {
-                tokio::time::sleep(Duration::from_secs(1)).await;
+                let into_second = u64::from(Local::now().timestamp_subsec_millis() % 1000);
+                tokio::time::sleep(Duration::from_millis(1000 - into_second)).await;
                 now.set(Local::now());
+
+                let m = model.peek();
+                let wanted = layout::render::keeps_awake(&m.layout.active.doc, &m, Local::now());
+                if wanted != awake {
+                    awake = wanted;
+                    m.inhibitor.set(inhibitor::Source::Layout, awake);
+                }
             }
         });
 

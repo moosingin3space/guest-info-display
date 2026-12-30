@@ -15,6 +15,8 @@
 //! the party's layout, not a stack trace.
 
 pub mod assets;
+mod countdown;
+mod fireworks;
 mod ghosts;
 pub mod import;
 pub mod parse;
