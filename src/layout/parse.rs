@@ -847,6 +847,19 @@ impl<'a> Parser<'a> {
                         }
                     }
                 }
+                "max-scale" => {
+                    let Some(entry) = entries.arg(0) else {
+                        self.warn(child.span(), "`max-scale` needs a number, ignoring");
+                        continue;
+                    };
+                    match self.number(entry, name) {
+                        Some(scale) if (1. ..=8.).contains(&scale) => theme.max_scale = scale,
+                        Some(_) => {
+                            self.warn(entry.span(), "`max-scale` runs from 1 to 8, ignoring")
+                        }
+                        None => {}
+                    }
+                }
                 "font-family" | "mono-font-family" => {
                     let Some(entry) = entries.arg(0) else {
                         self.warn(child.span(), format!("`{name}` needs a name, ignoring"));
@@ -1200,6 +1213,16 @@ mod tests {
         assert_eq!(p.theme.muted_text, Rgba::new(255, 255, 255, 160));
         // Untouched keys keep the built-in values.
         assert_eq!(p.theme.surface, Theme::default().surface);
+    }
+
+    #[test]
+    fn max_scale_is_a_number_in_range() {
+        assert_eq!(ok("theme { max-scale 3 }").theme.max_scale, 3.);
+        for bad in ["max-scale 0", "max-scale 20", "max-scale"] {
+            let p = ok(&format!("theme {{ {bad} }}"));
+            assert_eq!(p.theme.max_scale, Theme::default().max_scale, "{bad}");
+            assert_eq!(p.diagnostics.len(), 1, "{bad}: {:?}", p.diagnostics);
+        }
     }
 
     #[test]

@@ -606,23 +606,26 @@ fn local_hostname() -> String {
 /// Width the layout was originally tuned for. The Pi-class panels we ship to
 /// run around this; anything wider scales up proportionally.
 const DESIGN_WIDTH: f32 = 1280.0;
-/// Cap so 4K monitors don't blow up to absurd sizes.
-const MAX_UI_SCALE: f32 = 1.75;
 
 /// Scale the whole UI up on larger-than-design monitors. Freya's per-window
 /// zoom multiplies the scale factor, so text, spacing and the built-in
 /// components all grow together and layout code can use plain design sizes.
-fn use_ui_zoom() {
+///
+/// The layout's `max-scale` caps it, so that by default a 4K monitor doesn't
+/// blow up to absurd sizes.
+fn use_ui_zoom(model: State<Model>) {
     let platform = Platform::get();
+    let max_scale = use_memo(move || model.read().layout.active.doc.theme.max_scale);
     use_side_effect(move || {
         // Subscribe to resizes. The width itself is read from winit, in
         // physical pixels, so HiDPI panels (scale_factor > 1) also count as
         // "larger" and the zoom we apply can't feed back into the input.
         let _ = *platform.root_size.read();
-        let _ = platform.post_callback(|window_id, ctx| {
+        let max_scale = *max_scale.read();
+        let _ = platform.post_callback(move |window_id, ctx| {
             if let Some(window) = ctx.windows_mut().get_mut(&window_id) {
                 let physical_width = window.window().inner_size().width as f32;
-                window.set_user_zoom((physical_width / DESIGN_WIDTH).clamp(1.0, MAX_UI_SCALE));
+                window.set_user_zoom((physical_width / DESIGN_WIDTH).clamp(1.0, max_scale));
             }
         });
     });
@@ -636,7 +639,7 @@ fn app() -> impl IntoElement {
     let model = use_state(Model::new);
     let now = use_state(Local::now);
     let settings_open = use_state(|| false);
-    use_ui_zoom();
+    use_ui_zoom(model);
 
     use_hook(move || {
         // A primary's video players publish cues here; they go out to every

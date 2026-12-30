@@ -305,6 +305,10 @@ pub struct Theme {
     pub muted_text: Rgba,
     pub font_family: Option<String>,
     pub mono_font_family: Option<String>,
+    /// How far the UI may scale up on a panel wider than
+    /// [`crate::DESIGN_WIDTH`]. The default suits a monitor on a desk; a 4K
+    /// TV across the room wants 3, which fills it like 1080p.
+    pub max_scale: f32,
     /// Ghosts drifting across the background, behind everything else. Off
     /// unless the theme asks for them.
     pub ghosts: Option<Ghosts>,
@@ -382,6 +386,7 @@ impl Default for Theme {
             muted_text: Rgba::new(255, 255, 255, 140),
             font_family: None,
             mono_font_family: Some("Adwaita Mono".to_string()),
+            max_scale: 1.75,
             ghosts: None,
             fireworks: None,
         }

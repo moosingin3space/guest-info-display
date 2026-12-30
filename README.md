@@ -145,7 +145,7 @@ built-in arrangement, which is the cheapest useful edit there is.
 | `up-next` | `heading`, `count` (5) |
 | `now-playing-strip` | A compact track line — small cover, title, artist and the next track. `direction="row"` (default) or `"column"`, `cover-size` (64), `show-next` (`#true`), `next-label` (`"Up next"`). Made for a strip above or below a `video`, or under the Wi-Fi code. |
 | `cover-art` | `size` — the artwork alone, with no text |
-| `wifi-qr` | `heading`, `size` (220) |
+| `wifi-qr` | `heading` (`""` for none), `size` (220) |
 | `qr` | The text to encode — usually a URL — as the first argument; `heading`, `caption` (small text under the code), `size` (220) |
 | `text` | The string to show, as the first argument |
 | `image` | Path as the first argument, `fit="cover"` or `"contain"` |
@@ -167,6 +167,11 @@ Anything that draws text also takes `font-size`, `weight` (`normal` `semibold`
 entries), `surface`, `surface-border`, `placeholder`, `text`, `muted-text`,
 `font-family` and `mono-font-family`. Font families have to be installed in the
 runtime already; an unavailable one falls back silently.
+
+Everything scales up with the width of the screen, but only so far: past about
+2240 pixels it stops, so a 4K monitor on a desk isn't filled with giant text.
+For a 4K TV across the room, put `max-scale 3` in `theme` (the default is 1.75)
+and it fills the screen just as it would at 1080p.
 
 `ghosts` sends a ghost drifting across the background now and then, behind
 everything else (an opaque `video` or image hides it as it passes). `every`

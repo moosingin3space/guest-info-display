@@ -614,12 +614,12 @@ fn wifi_qr(heading: &str, size: f32, style: &Style, parent: Direction, ctx: &Ctx
             ),
     };
 
-    outer
-        .child(
-            styled_label(style, ctx, 20.0, Weight::SemiBold, ctx.theme.text)
-                .text(heading.to_string()),
-        )
-        .child(boxed)
+    // `heading=""` leaves the code alone, for a layout that puts the words
+    // beside it.
+    let heading = (!heading.is_empty()).then(|| {
+        styled_label(style, ctx, 20.0, Weight::SemiBold, ctx.theme.text).text(heading.to_string())
+    });
+    outer.maybe_child(heading).child(boxed)
 }
 
 /// A `qr` node: a code for any text, with the same box as `wifi-qr` and
